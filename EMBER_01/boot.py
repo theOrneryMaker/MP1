@@ -130,15 +130,6 @@ def show_startup_image(pins):
 pins = wiring()
 display = show_startup_image(pins)     # (kept in a variable so it stays up while waiting)
 
-# A second USB serial channel for MP1 Link (mp1_link.html, the mini window): the serial console
-# stays exactly as it was, so Mu / the workbench console and the link never get in each other's
-# way. Takes effect after the macropad is unplugged and plugged back in.
-try:
-    import usb_cdc
-    usb_cdc.enable(console=True, data=True)
-except Exception as e:
-    print("MP1 Link channel not available:", e)
-
 try:
     button = digitalio.DigitalInOut(button_pin(pins))
 except Exception:
@@ -147,15 +138,23 @@ button.switch_to_input(pull=digitalio.Pull.UP)
 
 pressed = False
 asked = False
+console_asked = False
 try:
     import microcontroller
     nvm = microcontroller.nvm
     at = len(nvm) - DRIVE_SLOT
-    asked = bytes(nvm[at:at + 4]) == b"MP1D"
-    if asked:
+    slot = bytes(nvm[at:at + 4])
+    asked = slot == b"MP1D"
+    console_asked = slot == b"MP1C"         # (the Update tab: the console for this start only, drive still hidden)
+    if asked or console_asked:
         nvm[at:at + 4] = b"MP1R"
+    # the lock (app.py lock_flag, the next 4 bytes) lasts until the pad is unplugged: cleared at a real power-up only
+    # (a restart the page asks for, a crash or the watchdog keep it)
+    if microcontroller.cpu.reset_reason == microcontroller.ResetReason.POWER_ON and bytes(nvm[at + 4:at + 8]) == b"LOCK":
+        nvm[at + 4:at + 8] = b"OPEN"
 except Exception:
     pass
+asked = asked or console_asked              # (either way: no waiting for the button)
 start = time.monotonic()
 held = 0
 while not asked and time.monotonic() - start < WAIT_SECONDS:
@@ -165,7 +164,27 @@ while not asked and time.monotonic() - start < WAIT_SECONDS:
         break
     time.sleep(0.1)
 button.deinit()
-pressed = pressed or asked
+pressed = pressed or (asked and not console_asked)
+
+# The USB serial ports. MP1 Link's channel is always on. The pad's console (Mu, the REPL, the Update tab's
+# reading of the pad) only comes on when it's wanted, so people using MP1 Link see one port, not two:
+#   - the drive is showing (encoder held at power-up, or TOOLS > SETTINGS > DRIVE),
+#   - the Update tab asked for it (this start only),
+#   - or settings.json has "console": true (a hidden override, for pads used to work on the firmware).
+# Safe mode doesn't run this file, so the console is always there in safe mode.
+console = pressed or console_asked
+if not console:
+    try:
+        import json
+        with open("/settings.json") as f:
+            console = json.load(f).get("console") is True
+    except Exception:
+        pass
+try:
+    import usb_cdc
+    usb_cdc.enable(console=console, data=True)
+except Exception as e:
+    print("MP1 Link channel not available:", e)
 
 if pressed:
     print("MP1 drive shown ({}; settings can't be saved this time).".format("TOOLS > SETTINGS > DRIVE" if asked else "encoder button held"))

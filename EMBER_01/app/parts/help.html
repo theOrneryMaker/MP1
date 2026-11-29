@@ -5,7 +5,13 @@
 <section class="panel"><h3>Connecting</h3>
 <p>Plug the pad in and click <b>Connect…</b>, then pick its port. If the page says the port didn't answer, you picked the
 pad's console: click Connect… again and pick its other port. After the first time the page connects by itself.</p>
+<p>From Ember 01.5 the pad shows one port. Its second one, the console (for working on the firmware), only comes on while the
+pad's drive is showing (hold the encoder button while you plug it in) or during an update.</p>
 <p>Only one tab or program can use the pad at a time. Close the others if the page can't connect.</p>
+<p><b>No pad with you?</b> Keys still works: <b>Open a keymap…</b> or <b>Start a new keymap</b>, and edit it as usual. <b>Save keymap…</b>
+(under the layers) keeps all its layers in one file, to open again later on a computer or the phone. Connect a pad and
+<b>Save to the pad</b> puts it there (the pad's old files are kept in a folder first). Secret pages stay on their own pad: they're never in the file.
+Open a keymap… also opens a full backup made by an update.</p>
 <p><b>Theme</b> (top right) picks the page's colors: Ember, OG (the original orange and purple), Ocean, Forest or Graphite, and Dark / Light / Auto (Auto follows the computer). It's remembered in this browser.</p></section>
 
 <section class="panel"><h3>The encoder</h3>
@@ -302,8 +308,9 @@ speaker), they go through Spotify. The page asks once whether a computer it sees
 a full backup to Downloads, converts your keymap, secret pages and settings, and shows what it will do. Nothing changes until
 <b>Wipe and update</b>. <b>Back up only</b> just saves the backup.</p>
 <ul>
-<li><b>On a computer</b> (Chrome or Edge): plug the pad straight in. The page asks for the pad's port (pick the other one if it
-says the console didn't answer), then the pad restarts as a drive called <b>RPI-RP2</b>: choose that drive. If the browser won't
+<li><b>On a computer</b> (Chrome or Edge): plug the pad straight in. A connected pad restarts with its console on by itself; otherwise
+the page asks for the pad's port (pick the other one if it says the console didn't answer; if the pad has only one port, hold
+the encoder button while you plug it in, then Check the pad again). Then the pad restarts as a drive called <b>RPI-RP2</b>: choose that drive. If the browser won't
 open it, <b>Save the two files to drag in myself…</b> and drag them onto RPI-RP2, the one marked 1 first.</li>
 <li><b>On a phone:</b> the MP1 app does the same over USB, and tells you when a new release is out. The app shows this page
 from the website (always the newest), or its own copy when there's no internet.</li>

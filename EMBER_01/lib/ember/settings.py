@@ -36,7 +36,10 @@ SETTINGS = {
 }
 # Hardware overrides: typed into settings.json by hand (for a hand-wired pad), never shown in the pad's menu or the
 # page, kept when the pad saves its settings. "led_count": 0-60 replaces wiring.json's LED count (default: none).
-OVERRIDES = {"led_count": (0, 60)}
+# "led_balance": [red, green, blue], each 1-100 (%): turns a channel down on LEDs whose colors run strong (default 100s).
+# "console": true keeps the pad's serial console on at every start (boot.py reads it; for pads used to work on the
+# firmware). Without it the console only comes on with the drive or for the Update tab.
+OVERRIDES = {"led_count": (0, 60), "led_balance": (1, 100), "console": None}
 ERRORS = []
 
 
@@ -67,9 +70,20 @@ def load():
             continue
         if name == "sounds" and value in OLD_SOUNDS:
             value = OLD_SOUNDS[value]
-        if name in OVERRIDES:
+        if name == "console":
+            if isinstance(value, bool):
+                cfg[name] = value
+            else:
+                ERRORS.append("settings.json: console should be true or false")
+        elif name in OVERRIDES:
             low, high = OVERRIDES[name]
-            if isinstance(value, int) and not isinstance(value, bool) and low <= value <= high:
+            num = lambda v: isinstance(v, int) and not isinstance(v, bool) and low <= v <= high
+            if name == "led_balance":
+                if isinstance(value, list) and len(value) == 3 and all(num(v) for v in value):
+                    cfg[name] = value
+                else:
+                    ERRORS.append("settings.json: led_balance should be [red, green, blue], each {}-{}".format(low, high))
+            elif num(value):
                 cfg[name] = value
             else:
                 ERRORS.append("settings.json: {} should be {}-{}".format(name, low, high))

@@ -10,6 +10,7 @@
 #   {"c": "delete", "id": 4, "path": "layers/old.mp1layer.json"}, {"c": "mkdir", "id": 5, "path": "profiles"}
 #   {"c": "df", "id": 7}                                     -> {"t": "r", "id": 7, "free": bytes, "size": bytes}
 #   {"c": "restart", "id": 6}                                -> the macropad restarts (to use a saved keymap / settings)
+#                                                               ("full": true = a full restart, like a replug)
 # The firmware's own files (lib/, code.py, boot.py) can only be written or deleted during a firmware
 # update ({"c": "sync", "on": true, "update": true}, link.py), and keep no .bak (room on the drive).
 # A problem comes back as {"t": "r", "id": n, "err": "..."}. Saving only works while the MP1 drive
@@ -86,6 +87,11 @@ def handle(link, msg):
         if what == "restart":
             link.done()
             link.send(reply)
+            if msg.get("full"):             # a full restart, like a replug (after an old keymap is saved: everything,
+                import time                 # secret pages too, read from a clean start); the lock stays (app.lock_flag)
+                import microcontroller
+                time.sleep(0.3)
+                microcontroller.reset()
             import supervisor
             supervisor.reload()
             return

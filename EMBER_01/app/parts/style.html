@@ -242,5 +242,12 @@ html.inapp [data-view="spotifyView"], html.inapp [data-open="folder"] { display:
   .btn { min-height: 38px; }
   .frow { grid-template-columns: minmax(0, 1fr) 60px auto; gap: 6px; }
   .toast { top: 12px; }
+  /* Help (the CSV guide's examples and tables): wrap to the screen instead of widening the page */
+  .help .panel { grid-template-columns: minmax(0, 1fr); }
+  .help details, .help ul, .help ol { min-width: 0; }
+  .help code { white-space: normal; overflow-wrap: anywhere; }
+  .help .csvhelp { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .help .tokens { table-layout: fixed; }
+  .help .tokens td, .help .tokens th { overflow-wrap: anywhere; }
 }
 </style>

@@ -10,8 +10,8 @@ android {
         applicationId 'com.theornerymaker.mp1'
         minSdk 29                   // Android 10: Downloads without a storage permission
         targetSdk 36
-        versionCode 12
-        versionName '1.4 Ember'
+        versionCode 13
+        versionName '1.5 Ember'
     }
 
     compileOptions {

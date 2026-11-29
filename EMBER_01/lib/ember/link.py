@@ -26,6 +26,8 @@
 #                     {"t": "pinclose"}; nothing is typed. "on": false ends it.
 #                 {"c": "opened", "id": n, "ok": true}   answer to "open"
 #                 {"c": "sync", "on": true / false, "pct": 0-100}   a save / read is going on (see below)
+#                 {"c": "console"}                       the Update tab: restart once with the serial console on
+#                     -> {"t": "consoleok"}, then the pad restarts (the hello says "console": true / false)
 #                 file commands (ls / read / write / delete / mkdir / df / restart / skey / cancel): linkfiles.py
 #   pad -> page:  {"t": "hello", ...} / {"t": "state", ...}   the layer and its keys (labels and pictures)
 #                 {"t": "open", "url": ..., "id": n}     a key's web address: the browser opens it
@@ -41,7 +43,7 @@ import binascii
 from ember import clock
 
 FW = "ember01"
-VER = "01.4"            # the release (GitHub tag ember-01.4): the phone app compares it with the newest
+VER = "01.5"            # the release (GitHub tag ember-01.5): the phone app compares it with the newest
 LAYER_FIELDS = ("encoder", "lights", "jiggle", "num_lock", "module_view", "pic")
 GONE_MS = 1000          # the page counts as gone after this long without the connected signal
 SYNC_MIN_MS = 1500      # the SYNCING screen shows at least this long
@@ -118,13 +120,21 @@ class Link:
                         "hw": {"lights": app.lights.pixels is not None, "sound": app.hw.get("buzzer", "none") != "none"},
                         "np": app.np_view is not None,
                         "secret_pages": len(app.km.SECRET), "secret_note": app.km.SECRET_NOTE, "secret_pin": app.km.PIN,
-                        "drive": self.drive_shown()})
+                        "drive": self.drive_shown(), "console": self.console_on()})
         self.send(msg)
 
     def drive_shown(self):
         """The pad's drive is showing on the computer: it can't save what the page sends."""
         from ember.app import drive_shown
         return drive_shown()
+
+    def console_on(self):
+        """The pad's serial console is on this start (boot.py: only with the drive, for an update, or "console": true)."""
+        try:
+            import usb_cdc
+            return usb_cdc.console is not None
+        except Exception:
+            return True
 
     def hello(self):
         self.state("hello")
@@ -265,6 +275,8 @@ class Link:
         elif what == "pinpad":              # the page asks for a PIN: the pad's keys give it the pattern (nothing typed)
             from ember.extras import PinPadView
             v = app.tool_view
+            if msg.get("on") and app.locked:
+                return self.send({"t": "error", "msg": "the pad is locked: hold its encoder 3 s to unlock it first"})
             if msg.get("on"):
                 if not isinstance(v, PinPadView):
                     app.show()
@@ -306,6 +318,22 @@ class Link:
                 self.sync_start(update=msg.get("update") is True)
             else:
                 self.ending = True
+        elif what == "console":             # the Update tab: restart once with the serial console on (boot.py)
+            try:
+                import microcontroller
+                from ember.app import DRIVE_SLOT
+                nvm = microcontroller.nvm
+                at = len(nvm) - DRIVE_SLOT
+                nvm[at:at + 4] = b"MP1C"
+            except Exception as e:
+                return self.send({"t": "error", "msg": "can't turn the console on: {}".format(e)})
+            self.send({"t": "consoleok"})
+            app.release_all()
+            app.screen.show_list("UPDATE", ["Restarting with the", "console on for the", "update."])
+            app.screen.refresh()
+            import time
+            time.sleep(0.5)
+            microcontroller.reset()
         elif what in ("ls", "read", "write", "delete", "mkdir", "restart", "skey", "df", "cancel"):
             if self.files is None:
                 from ember import linkfiles

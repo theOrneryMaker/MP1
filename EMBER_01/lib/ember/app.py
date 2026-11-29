@@ -41,6 +41,21 @@ WATCHDOG_S = 8             # s the program may stop before the chip restarts its
 DRIVE_SLOT = 8             # boot.py: b"MP1D" this many bytes from the end of the NVM = show the drive next start
 
 
+def lock_flag(on=None):
+    """The lock kept over a restart the page asks for (after a save): b"LOCK" in the 4 NVM bytes after the drive's
+    (boot.py clears them at power-up, so unplugging still unlocks). on=None reads it; True / False sets it."""
+    try:
+        import microcontroller
+        nvm = microcontroller.nvm
+        at = len(nvm) - DRIVE_SLOT + 4
+        if on is None:
+            return bytes(nvm[at:at + 4]) == b"LOCK"
+        nvm[at:at + 4] = b"LOCK" if on else b"OPEN"
+    except Exception:
+        pass
+    return False
+
+
 def drive_shown():
     """Is the drive showing on the computer (so this program can't write its files)?"""
     try:
@@ -98,6 +113,8 @@ class App:
         self.index = keymap.HOME
         self.layer = None
         self.mode = NORMAL
+        self.locked = lock_flag()           # the "lock" function: keys and encoder do nothing until the encoder is held
+                                            # 3 s (kept through saves, reloads, messages and the page's restarts)
         self.dirty = False
         self.prev_index = keymap.HOME       # the layer a secret layer goes back to
         self.np = None                      # the song the Ember page last sent ({"c": "np"}: link.py), or None
@@ -165,6 +182,12 @@ class App:
             if index != self.index and self.sounds(SOUND_LAYERS):
                 self.sound.play(self.sound.LAYER)
             self.index = index
+        if self.locked:                     # (whatever asked for the layer view: the lock screen stays)
+            self.layer = self.km.layer(self.index)
+            self.mode = LOCKED
+            self.screen.show_list("LOCKED", ["Keys and encoder", "are locked.", "Hold the encoder", "3 s to unlock."])
+            self.dirty = True
+            return
         self.mode = NORMAL
         layer = self.layer = self.km.layer(self.index)
         s = self.km.SECRET
@@ -298,10 +321,9 @@ class App:
             self.jiggle_on = not self.jiggle_on
             self.message("MOUSE JIGGLE", ["On" if self.jiggle_on else "Off"])
         elif f == "lock":
-            self.release_all()
-            self.mode = LOCKED
-            self.screen.show_list("LOCKED", ["Keys and encoder", "are locked.", "Hold the encoder", "3 s to unlock."])
-            self.dirty = True
+            self.locked = True
+            lock_flag(True)
+            self.show()
         elif f == "tools_menu":
             self.open_tools()
         elif f in ("secret", "secret2"):
@@ -555,7 +577,7 @@ class App:
 
     # ── keys ──
     def key(self, k, pressed, now):
-        if self.mode == LOCKED:
+        if self.locked:
             return
         if self.b_down:                         # HOLD+KEY
             if pressed:
@@ -661,6 +683,8 @@ class App:
         if self.cfg["encoder_reverse"]:
             delta = -delta
         step = 1 if delta > 0 else -1
+        if self.locked:
+            return
         if self.b_down:
             self.spin += abs(delta)
             self.spin_net += delta
@@ -668,8 +692,6 @@ class App:
                 self.b_used = True
                 self.show()
                 self.gesture("hold_turn_right" if self.spin_net > 0 else "hold_turn_left")
-            return
-        if self.mode == LOCKED:
             return
         if self.mode == MENU:
             name = self.menu.turn(step)
@@ -718,7 +740,7 @@ class App:
             return
         self.b_down = False
         held = since(self.b_at, now)
-        if self.mode == LOCKED:
+        if self.locked:
             return
         was = self.mode
         if self.mode == HOLD:
@@ -747,9 +769,11 @@ class App:
     def button_held(self, now):
         """While the button is down: the HOLD+KEY screen, closing a menu / picker, unlocking."""
         held = since(self.b_at, now)
-        if self.mode == LOCKED:
-            if held >= UNLOCK:
+        if self.locked:
+            if held >= UNLOCK and not self.b_used:
                 self.b_used = True
+                self.locked = False
+                lock_flag(False)
                 self.show()
                 self.message("UNLOCKED", ["Keys and encoder", "work again."])
             return
@@ -800,8 +824,10 @@ class App:
         self.last_input = now
         if self.sleep_state:
             was_off = self.sleep_state == 2 or self.saver is not None     # (the clock showing: that input only wakes it)
+            # the clock showing, or the screen off after it (its last frame is still drawn there): the layer again
+            redraw = self.saver is not None or (self.sleep_state == 2 and self.mode == NORMAL)
             self.sleep_state = 0
-            if self.saver is not None:
+            if redraw:
                 self.saver = None
                 self.show()
             try:

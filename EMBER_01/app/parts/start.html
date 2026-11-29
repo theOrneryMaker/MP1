@@ -49,6 +49,12 @@ async function openedOnce() {
     const pad = Link.pad;
     setConn(`${pad.fw === 'ember01' ? 'MP1 Ember' : 'Pad'} connected · ${Math.round(pad.free / 1024)} KB free`, true);
     $('connectBtn').textContent = 'Disconnect';
+    if (KM.pending && !KM.pending.fromPad(KM.pending.source) && KM.layers.length) {
+        // a keymap opened or started without the pad: keep it (not the pad's), now with Save to the pad
+        $('noPad').hidden = true;
+        showView(VIEW);
+        return;
+    }
     try {
         await loadKeymap(path => Link.readText(path), async () => (await Link.request({c: 'ls', path: 'layers'})).items.filter(i => !i[1]).map(i => i[0]));
         await loadSecrets().catch(e => { SECRETS.locked = e.message; });
@@ -91,6 +97,7 @@ Link.on(m => {
         loadedFor = null;
         setConn('Not connected', false);
         $('connectBtn').textContent = 'Connect…';
+        if (KM.pending) pendingBox();           // (Save to the pad waits for a pad again)
     }
 });
 async function connectClick() {

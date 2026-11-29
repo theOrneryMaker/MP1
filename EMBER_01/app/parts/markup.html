@@ -21,8 +21,10 @@
   <p class="sub" id="noSerial" hidden></p>
   <button class="btn main" id="connectBig" type="button">Connect…</button>
   <p class="sub" id="connectHint"></p>
-  <p class="sub">Or look at a keymap without the pad: <button class="btn small" type="button" data-open="folder">Open a folder…</button>
-    <button class="btn small" type="button" data-open="file">Open a file…</button></p>
+  <p class="sub">Or work on a keymap without the pad (save it to the pad later, or keep it as a file):</p>
+  <div class="row" style="justify-content:center"><button class="btn small" type="button" data-open="file">Open a keymap…</button>
+    <button class="btn small" type="button" data-open="folder">Open a folder…</button>
+    <button class="btn small" type="button" id="newKeymapBig">Start a new keymap</button></div>
 </main>
 
 <main id="startView" class="page start" hidden></main>
@@ -33,7 +35,8 @@
   <section class="panel scroll" aria-label="Layers"><h3>Layers</h3><div id="driveBox"></div><div id="pendingBox"></div><div id="drawAllBox"></div><div class="thumbs" id="thumbs"></div>
     <div class="row"><button class="btn" type="button" id="addLayer">+ Add layer</button>
       <button class="btn" type="button" data-share="loadLayer">Load layer…</button>
-      <button class="btn" type="button" id="startersBtn">Starter layers…</button></div>
+      <button class="btn" type="button" id="startersBtn">Starter layers…</button>
+      <button class="btn" type="button" id="saveKeymapBtn" title="All the layers in one file: open it again with Open a keymap…, with or without the pad">Save keymap…</button></div>
     <div id="startersBox"></div>
     <div id="secretBox"></div></section>
   <section class="center" aria-label="The pad's screen">

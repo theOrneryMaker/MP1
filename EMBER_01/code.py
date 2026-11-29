@@ -48,7 +48,7 @@ button.switch_to_input(pull=digitalio.Pull.UP)
 # Lights and sound (FIRMWARE_04's modules: they read these names; App keeps them in step with the settings)
 led_count = cfg.get("led_count", wiring.LED_COUNT) if wiring.LED_STRIP_PIN else 0     # (settings.json can override)
 hw = {"led_count": led_count, "led_level": cfg["light_level"], "led_scene": cfg["light_scene"], "led_speed": 3,
-      "buzzer": wiring.BUZZER_TYPE, "buzzer_active_low": wiring.BUZZER_ACTIVE_LOW, "buzzer_level": cfg["sound_level"]}
+      "led_balance": cfg.get("led_balance"), "buzzer": wiring.BUZZER_TYPE, "buzzer_active_low": wiring.BUZZER_ACTIVE_LOW, "buzzer_level": cfg["sound_level"]}
 from ember.app import NoAddon
 lights = sound = NoAddon()
 if led_count:

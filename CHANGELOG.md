@@ -1,5 +1,20 @@
 # Changes
 
+## Ember 01.5 (2026-11-29)
+
+- One serial port: the pad's console (for working on the firmware) is off unless the pad's drive is showing (hold the
+  encoder while plugging in), so the page and the app see only the MP1 Link. The Update tab turns the console on by
+  itself for an update (the pad restarts once).
+- The lock stays locked: saving from the page, a reload, a message or a restart no longer unlocks the pad. Only holding
+  the encoder for 3 seconds, or unplugging it, unlocks it.
+- Saving an opened or converted keymap to the pad ends with a full restart, so everything (secret pages too) starts clean.
+- Keys without a pad: open a keymap file or start a new one, edit it, **Save keymap…** to a file, and **Save to the pad**
+  once one is connected.
+- The screen redraws properly after waking.
+- A hidden per-pad color balance for the lights: `"led_balance": [r, g, b]` (percent) in settings.json.
+- Help: the CSV guide wraps to a phone screen.
+- Phone app 1.5: the same app, with 01.5 built in for offline use.
+
 ## Ember 01.4 (2026-11-26)
 
 - An **Update** tab in MP1 Ember, on a computer and in the phone app: update a pad from any MP1 firmware in one go

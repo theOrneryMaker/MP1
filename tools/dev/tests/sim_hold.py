@@ -77,7 +77,7 @@ kh(clock.add(t0, 900))
 check("still held: not sent again", len(taps) == 1)
 happ.down_at[0], happ.confirmed[0] = t0, False
 kh(clock.add(t0, 200))
-key = APP.App.key.__get__(types.SimpleNamespace(mode=APP.NORMAL, b_down=False, screen=scr, layer=layer, down_at=happ.down_at, held=[None] * 8,
+key = APP.App.key.__get__(types.SimpleNamespace(mode=APP.NORMAL, locked=False, b_down=False, screen=scr, layer=layer, down_at=happ.down_at, held=[None] * 8,
                                                 bar_w=happ.bar_w, dirty=False, actions=None))
 key(0, False, clock.add(t0, 250))
 check("let go early: the bar gone, nothing sent", happ.bar_w[0] == 0 and not cell[3, 24] and len(taps) == 1)

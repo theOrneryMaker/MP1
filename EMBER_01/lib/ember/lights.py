@@ -198,18 +198,20 @@ class Lights:
         """Fractional colors -> whole numbers for the strip: brightness applied once,
         and each channel's leftover fraction carried into the next frame."""
         carry = self.carry
+        bal = self.cfg.get("led_balance")   # (settings.json, by hand: [r, g, b] % for LEDs whose colors run strong)
+        b = (brightness, brightness, brightness) if not bal else tuple(brightness * x / 100 for x in bal)
         if isinstance(frame, list):
             out = []
             for i, c in enumerate(frame[:self.count]):
-                out.append(self._dither(c, brightness, carry, i * 3))
+                out.append(self._dither(c, b, carry, i * 3))
             return out
-        return self._dither(frame, brightness, carry, 0)
+        return self._dither(frame, b, carry, 0)
 
     @staticmethod
-    def _dither(c, brightness, carry, at):
+    def _dither(c, b, carry, at):
         rgb = [0, 0, 0]
         for ch in range(3):
-            v = c[ch] * brightness
+            v = c[ch] * b[ch]
             if v < DITHER_MIN:              # very dim: plain rounding (no 0/1 shimmer)
                 carry[at + ch] = 0.0
                 n = int(v + 0.5)

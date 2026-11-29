@@ -128,6 +128,37 @@ async function openConsole(ports) {
     return null;
 }
 
+// Ember 01.5 on: the pad's console is off unless it's needed (one port for MP1 Link users). The hello says so;
+// the pad is asked to restart once with it on (link.py "console"), then the console is found again. On a computer the
+// port the Link was on is the console after that restart (Windows numbers the pad's ports in order), so no new
+// port has to be picked. null = it didn't come back with a console.
+async function consoleAfterRestart(note) {
+    note('Restarting the pad with its console on…');
+    Link.paused = true;
+    const ok = Link.waitFor(m => m.t === 'consoleok' || m.t === 'error', 3000);
+    await Link.send({c: 'console'});
+    await ok;
+    const was = Link.port;                  // (tried first: the same pad, not another board that's plugged in)
+    await Link.close();
+    const ours = p => !p.getInfo().usbVendorId || VENDORS.includes(p.getInfo().usbVendorId);
+    for (let i = 0; i < 20; i++) {
+        await wait(1500);
+        note('Restarting the pad with its console on… (waiting for it to start)');
+        if (APP) {
+            const p = await consolePort();
+            if (!p) continue;
+            const con = new Console(p);
+            try { await con.open(); await con.enter(); return con; }
+            catch (e) { await con.close(false); }
+        } else {
+            const ports = (await navigator.serial.getPorts()).filter(ours);
+            const con = await openConsole(ports.filter(p => p === was).concat(ports.filter(p => p !== was)));
+            if (con) return con;
+        }
+    }
+    return null;
+}
+
 // the update packages built into the app (assets/firmware); releases and the user's own file: releases.html
 async function loadPkgs() {
     if (!FU.pkgs) {
@@ -162,14 +193,20 @@ async function fuCheck(backupOnly) {
     show();
     let con = null;
     try {
-        const desk = APP ? null : await consolePortsDesk();      // (first: the browser's port list needs the click)
+        const off = !!(Link.pad && Link.pad.console === false);     // (the console is off: the pad turns it on)
+        const desk = APP || off ? null : await consolePortsDesk();      // (first: the browser's port list needs the click)
         if (desk && !desk.length) throw new Error('No port picked. Check the pad again and pick the pad\'s port.');
         Link.paused = true;
-        if (Link.port) await Link.close();
-        if (desk) {
+        if (off) {
+            con = await consoleAfterRestart(t => { S[0][2] = t; show(); });
+            if (!con) throw new Error('The pad didn\'t come back with its console on. Unplug it, hold the encoder button while you plug it back in (the drive shows, and the console with it), then Check the pad again.');
+        } else if (Link.port) await Link.close();
+        if (con) {
+            /* the console is open already */
+        } else if (desk) {
             S[0][2] = 'Opening the pad\'s console…'; show();
             con = await openConsole(desk);
-            if (!con) { FU.askPort = true; throw new Error('The pad\'s console didn\'t answer. Check the pad again, and in the list pick the pad\'s other port.'); }
+            if (!con) { FU.askPort = true; throw new Error('The pad\'s console didn\'t answer. Check the pad again, and in the list pick the pad\'s other port. Only one port for the pad? Unplug it, hold the encoder button while you plug it back in (the console comes on with the drive), then Check the pad again.'); }
         } else {
             const p = await consolePort();
             if (!p) throw new Error('No pad plugged in (or MP1 isn\'t allowed to use it).');

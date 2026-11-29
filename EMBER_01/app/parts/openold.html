@@ -73,6 +73,8 @@ function newKeymap() {
 // files from this computer (a folder, or one file)
 $('pickFolder').addEventListener('change', e => readPicked([...e.target.files], true));
 $('pickFile').addEventListener('change', e => readPicked([...e.target.files], false));
+$('newKeymapBig').addEventListener('click', newKeymap);
+$('saveKeymapBtn').addEventListener('click', saveKeymapFile);
 document.addEventListener('click', e => {
     const b = e.target.closest('[data-open]');
     if (!b) return;
@@ -92,7 +94,17 @@ async function readPicked(list, folder) {
             files[rel] = await f.text();
         }
         if (!files['keymap.json']) return openProblem('There\'s no keymap.json in ' + source + '. Pick the folder that has keymap.json in it.');
-    } else files['keymap.json'] = await list[0].text();
+    } else {
+        const text = await list[0].text();
+        let d = null;
+        try { d = JSON.parse(text); } catch (e) { /* an older keymap kind: the converter reads it */ }
+        if (d && d.mp1_keymap && d.files) Object.assign(files, d.files);        // (a keymap saved with Save keymap…)
+        else if (d && d.mp1_backup && d.files) {                                  // (a full backup from an update: its keymap files)
+            for (const [p, b] of Object.entries(d.files)) if (/^(keymap|settings|linkicons|secret)\.json$|^layers\/[^/]+\.json$|^keys\/[1-8]\.mp1key\.json$/.test(p))
+                files[p] = new TextDecoder().decode(b64Bytes(b));
+            if (!files['keymap.json']) return openProblem('That backup has no keymap.json in it.');
+        } else files['keymap.json'] = text;
+    }
     try { await openFiles(files, source); }
     catch (e) { openProblem(source + ': ' + e.message); }
 }
@@ -153,6 +165,17 @@ async function drawPicsLocal() {
     }
 }
 
+// the whole keymap as one file (the layers; not the secret pages, which only open on their own pad), to open again
+// later with Open a keymap… on a computer or the phone, with or without a pad
+function saveKeymapFile() {
+    if (!KM.index || !KM.layers.length) return toast('There\'s no keymap open to save.', 'bad');
+    const files = {'keymap.json': JSON.stringify(KM.index)};
+    for (const L of KM.layers) files['layers/' + L.file] = JSON.stringify(L.data);
+    const name = `MP1_keymap_${fileSafe(KM.index.home || 'keymap').replace(/ /g, '_')}_${stamp().slice(0, 8)}.json`;
+    downloadText(name, JSON.stringify({mp1_keymap: 1, saved: new Date().toISOString(), files}) + '\n');
+    toast(`Saved ${name} (${KM.layers.length} layers${SECRETS.list.filter(Boolean).length ? ', not the secret pages' : ''}). ` + SHARE_WARN);
+}
+
 // the box at the top of the Layers column while a keymap isn't on the pad yet
 function pendingBox() {
     const box = $('pendingBox'), p = KM.pending;
@@ -162,7 +185,7 @@ function pendingBox() {
     box.innerHTML = `<div class="msg warn"><b>Not on the pad yet.</b> ${p.kind && p.kind !== 'ember' ? 'Converted from ' : 'Opened from '}${esc(p.source)}.
         ${p.drawing ? '<br>Drawing its icons into pad pixels…' : ''}
         <div class="row" style="margin-top:8px"><button class="btn main" type="button" id="savePending" ${Link.port && !p.drawing && !p.saving ? '' : 'disabled'}>${p.saving ? esc(p.saving) : 'Save to the pad'}</button></div>
-        ${Link.port ? '<span class="sub">Replaces the pad\'s keymap. Its old files are kept in a folder on the pad first.</span>' : '<span class="sub">Connect the pad to save it there.</span>'}
+        ${Link.port ? '<span class="sub">Replaces the pad\'s keymap. Its old files are kept in a folder on the pad first.</span>' : '<span class="sub">Connect the pad to save it there, or keep it as a file with Save keymap… (below the layers).</span>'}
         ${n ? `<details${p.fromPad(p.source) ? ' open' : ''}><summary>What changed (${n})</summary><ul class="report">${p.report.map(l => `<li>${esc(l)}</li>`).join('')}</ul></details>` : ''}</div>`;
     if ($('savePending')) $('savePending').onclick = savePending;
 }
@@ -172,7 +195,7 @@ async function savePending() {
     const p = KM.pending;
     if (!p || !Link.port) return;
     const step = t => { p.saving = t; pendingBox(); };
-    let backup = null;
+    let backup = null, restartAfter = false;
     try {
         await whenIdle();
         LIVE.busy = true;
@@ -216,12 +239,16 @@ async function savePending() {
         KM.pending = null;
         LIVE.state = m.errors && m.errors.length ? 'warn' : 'saved';
         LIVE.note = (m.errors && m.errors.length ? 'Saved, but the pad found problems: ' + m.errors.join('; ') + '. ' : '')
-            + (backup ? 'The old keymap is in ' + backup + '/ on the pad (Files tab).' : '');
+            + (backup ? 'The old keymap is in ' + backup + '/ on the pad (Files tab). ' : '') + 'The pad restarts once to start clean.';
+        restartAfter = true;
     } catch (e) {
         p.saving = null;
         LIVE.state = 'error'; LIVE.note = 'Not saved: ' + e.message;
     } finally {
         Link.send({c: 'sync', on: false});
+        // a full restart (like a replug) once a whole keymap was replaced: the secret pages and everything else read
+        // from a clean start (a replug cured "no secret pages" before). The page connects again by itself.
+        if (restartAfter) { await wait(2000); try { await Link.request({c: 'restart', full: true}); } catch (e) { /* it went away: that's the restart */ } }
         LIVE.busy = false;
         renderEditor();
     }
