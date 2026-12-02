@@ -188,7 +188,7 @@ const mins = s => s < 90 ? (Math.round(s) <= 1 ? '1 second' : Math.round(s) + ' 
 async function fuCheck(backupOnly) {
     if (FU.busy) return;
     FU.busy = true; FU.plan = null; render();
-    const S = [['Read the pad', 'now', ''], [`Save a backup to ${where()}`, '', '']].concat(backupOnly ? [] : [['Convert your keymap and files', '', ''], ['Make the update', '', '']]);
+    const S = [['Read the pad', 'now', ''], [`Save a backup to ${where()}`, '', '']].concat(backupOnly ? [] : [['Choose what to keep', '', ''], ['Convert your keymap and files', '', ''], ['Make the update', '', '']]);
     const show = (extra = '') => fuSteps(S, extra);
     show();
     let con = null;
@@ -247,16 +247,18 @@ async function fuCheck(backupOnly) {
             await con.close(true); con = null;
             return;
         }
-        // 3. convert (nothing is sent yet)
-        S[2][1] = 'now'; show();
-        const plan = await planEmber(pkg, files, dirs, uid);
-        S[2] = ['Convert your keymap and files', 'ok', plan.notes.map(esc).join('<br>') || 'Nothing to change.'];
-        // 4. the update itself
+        // 3. what to keep (ticks), then convert (nothing is sent yet)
+        const keep = await fuChooseKeep(files, dirs, S[2], show);
+        S[2] = ['Choose what to keep', 'ok', ['Wiring'].concat(KEEP_GROUPS.filter(([g]) => keep.has(g)).map(([, w]) => w)).map(esc).join(', ')];
         S[3][1] = 'now'; show();
+        const plan = await planEmber(pkg, files, dirs, uid, new Date(), keep);
+        S[3] = ['Convert your keymap and files', 'ok', plan.notes.map(esc).join('<br>') || 'Nothing to change.'];
+        // 4. the update itself
+        S[4][1] = 'now'; show();
         const img = fatImage(plan.files, flashMB, label);
         const uf2 = makeUf2(pkg.uf2, img.runs);
         const size = uf2.fw.length + uf2.drive.length;
-        S[3] = ['Make the update', 'ok', `${esc(pkgName(pkg))}<br>Drive: ${fuKb(img.used)} used of ${fuKb(img.size)}. Sending ${fuKb(size)} takes about ${mins(size / 2 / FLASH_BPS)}.`];
+        S[4] = ['Make the update', 'ok', `${esc(pkgName(pkg))}<br>Drive: ${fuKb(img.used)} used of ${fuKb(img.size)}. Sending ${fuKb(size)} takes about ${mins(size / 2 / FLASH_BPS)}.`];
         FU.plan = {uf2, pkg, canUf2: canUf2 === 'True'};
         FU.con = con; con = null;                       // stays paused in its console until Update or Cancel
         const warn = fuWarnings();
@@ -276,6 +278,35 @@ async function fuCheck(backupOnly) {
         if (!FU.busy) { Link.paused = false; setTimeout(() => Link.autoConnect().then(render), 2500); }
         render();
     }
+}
+// The pad's own files in KEEP_GROUPS (plan.html): a tick for each group it has files in. The wiring always stays;
+// the rest (files in no group) is deleted. Resolves with the ticked groups (a Set); Cancel rejects.
+function fuChooseKeep(files, dirs, step, show) {
+    const found = {}, other = new Set();
+    let wiring = false;
+    for (const p of Object.keys(files)) {
+        const g = fileGroup(p);
+        if (isFirmwarePath(p) && g !== 'scenes') continue;
+        if (g === 'wiring') wiring = true;
+        else if (g === 'other') other.add(p.split('/')[0]);
+        else (found[g] = found[g] || []).push(p);
+    }
+    for (const d of dirs) if (!isFirmwarePath(d) && dirGroup(d.split('/')[0]) === 'other') other.add(d.split('/')[0]);
+    const detail = g => {
+        const list = found[g], layers = list.filter(p => /^layers\/[^/]+\.json$/i.test(p)).length;
+        if (g === 'keymap' && layers) return `${layers} layer file${layers > 1 ? 's' : ''}`;
+        return list.length <= 4 ? list.map(esc).join(', ') : list.length + ' files';
+    };
+    step[1] = 'now';
+    step[2] = 'Tick what stays on the pad. Everything is in the backup either way.';
+    return new Promise((resolve, reject) => {
+        show('<div class="warn">' + (wiring ? '<div>✓ <strong>Wiring</strong> always stays</div>' : '') +
+            KEEP_GROUPS.filter(([g]) => found[g]).map(([g, words, on]) => `<label style="display:block;margin:8px 0"><input type="checkbox" data-keep="${g}"${on ? ' checked' : ''}> <strong>${esc(words)}</strong> <span class="hint">${detail(g)}</span></label>`).join('') +
+            (other.size ? `<div style="margin-top:8px"><strong>Deleted:</strong> <span class="hint">${[...other].sort().map(esc).join(', ')}</span></div>` : '') +
+            '</div><button class="primary" id="fuKeepBtn">Next</button><button id="fuKeepCancel">Cancel</button>');
+        $('fuKeepBtn').onclick = () => resolve(new Set([...document.querySelectorAll('#fuOut [data-keep]')].filter(c => c.checked).map(c => c.dataset.keep)));
+        $('fuKeepCancel').onclick = () => reject(new Error('Cancelled.'));
+    });
 }
 async function fuCancel() {
     FU.plan = null;

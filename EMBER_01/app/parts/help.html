@@ -273,6 +273,8 @@ small window that stays above your other windows.</li>
 <li><b>A hand-wired pad with more or fewer lights:</b> the pad expects 4. Show the drive (hold the encoder button while plugging
 in), open settings.json in a text editor and add <code>"led_count": 8</code> (any number from 0 to 60) after
 <code>"ember": "settings",</code>. Then restart the pad. 0 turns the lights off.</li>
+<li><b>Which Ember is on the pad:</b> the pad shows its version while it starts, and on the top line of its SETTINGS menu
+(TOOLS → Settings).</li>
 </ul></section>
 
 <section class="panel"><h3>Timer, counter, date and busy light</h3>
@@ -305,8 +307,10 @@ speaker), they go through Spotify. The page asks once whether a computer it sees
 <section class="panel"><h3>Updating the pad</h3>
 <p>The <b>Update</b> tab puts a new MP1 Ember on the pad, from any firmware (even one that doesn't connect). Pick the firmware
 (the newest release is picked; older releases and <b>Use my own firmware file…</b> warn first), then <b>Check the pad</b>. It saves
-a full backup to Downloads, converts your keymap, secret pages and settings, and shows what it will do. Nothing changes until
-<b>Wipe and update</b>. <b>Back up only</b> just saves the backup.</p>
+a full backup to Downloads, then asks what stays on the pad: tick the keymap and layers, secret pages, settings, light scenes,
+start-up pictures and backups (.bak files and old keymap folders) to keep. The wiring always stays; anything else is deleted
+(it's in the backup). It converts what you keep and shows what it will do. Nothing changes until
+<b>Wipe and update</b>. <b>Back up only</b> just saves the backup. <b>Restore from a backup…</b> puts back everything that was in it.</p>
 <ul>
 <li><b>On a computer</b> (Chrome or Edge): plug the pad straight in. A connected pad restarts with its console on by itself; otherwise
 the page asks for the pad's port (pick the other one if it says the console didn't answer; if the pad has only one port, hold

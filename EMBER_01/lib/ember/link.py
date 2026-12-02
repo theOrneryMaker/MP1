@@ -43,7 +43,7 @@ import binascii
 from ember import clock
 
 FW = "ember01"
-VER = "01.5"            # the release (GitHub tag ember-01.5): the phone app compares it with the newest
+from ember import VER   # the release (ember/__init__.py)
 LAYER_FIELDS = ("encoder", "lights", "jiggle", "num_lock", "module_view", "pic")
 GONE_MS = 1000          # the page counts as gone after this long without the connected signal
 SYNC_MIN_MS = 1500      # the SYNCING screen shows at least this long

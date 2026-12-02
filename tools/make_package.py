@@ -23,7 +23,8 @@ def main(folder):
     fw_dir = os.path.join(ROOT, folder)
     link = open(os.path.join(fw_dir, "lib", "ember", "link.py"), encoding="utf-8").read()
     fw = re.search(r'FW\s*=\s*"([^"]+)"', link).group(1)
-    ver = re.search(r'VER\s*=\s*"([^"]+)"', link).group(1)          # the release, e.g. 01.4
+    init = open(os.path.join(fw_dir, "lib", "ember", "__init__.py"), encoding="utf-8").read()
+    ver = re.search(r'VER\s*=\s*"([^"]+)"', init).group(1)          # the release, e.g. 01.4 (ember/__init__.py)
     page = os.path.join(fw_dir, PAGE[0])
     if not os.path.exists(page):
         sys.exit("no page: run tools/make_page.py first")

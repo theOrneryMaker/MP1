@@ -38,7 +38,8 @@ SETTINGS = {
 # page, kept when the pad saves its settings. "led_count": 0-60 replaces wiring.json's LED count (default: none).
 # "led_balance": [red, green, blue], each 1-100 (%): turns a channel down on LEDs whose colors run strong (default 100s).
 # "console": true keeps the pad's serial console on at every start (boot.py reads it; for pads used to work on the
-# firmware). Without it the console only comes on with the drive or for the Update tab.
+# firmware; the screen also shows CircuitPython's console text while the pad starts, in place of the version screen).
+# Without it the console only comes on with the drive or for the Update tab.
 OVERRIDES = {"led_count": (0, 60), "led_balance": (1, 100), "console": None}
 ERRORS = []
 

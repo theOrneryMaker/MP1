@@ -1,5 +1,14 @@
 # Changes
 
+## Ember 01.6 (2026-12-01)
+
+- The pad shows its version: on the screen while it starts ("MP1 EMBER / Version 01.6 / Starting..."), on the top
+  line of TOOLS > Settings, and in About.
+- No more console text on the screen while the pad starts or restarts: the start-up picture stays up until Ember
+  takes over. `"console": true` in settings.json brings the console text back, with the serial console, for testing.
+- Update: choose what to keep. Wiring always stays; ticks for the keymap and layers, secret pages, settings, light
+  scenes, start-up pictures and old backups. Everything else is removed (it's in the backup taken first).
+
 ## Ember 01.5 (2026-11-29)
 
 - One serial port: the pad's console (for working on the firmware) is off unless the pad's drive is showing (hold the

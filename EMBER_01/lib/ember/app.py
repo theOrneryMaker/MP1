@@ -7,7 +7,7 @@
 import gc
 import time
 import random
-from ember import clock
+from ember import clock, VER
 from ember.clock import since
 from ember.screen import picture, KEY_LINES
 from ember import gestures
@@ -439,7 +439,7 @@ class App:
 
     def about(self):
         gc.collect()
-        self.message("MP1 EMBER 01", [("Free memory", "{} KB".format(gc.mem_free() // 1024)),
+        self.message("MP1 EMBER " + VER, [("Free memory", "{} KB".format(gc.mem_free() // 1024)),
                                       ("Layers", str(len(self.km.NAMES))),
                                       ("Problems", str(len(self.errors))),
                                       ("Drive", "Shown" if drive_shown() else "Hidden")], 6000)

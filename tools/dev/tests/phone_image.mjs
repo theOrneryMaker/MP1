@@ -16,15 +16,17 @@ const FROZEN = path.join(HERE, '..', '..', '..', 'EMBER_01', 'BUILD_FROZEN');
 const args = process.argv.slice(2);
 const opt = (name, dflt) => { const i = args.indexOf(name); return i < 0 ? dflt : args[i + 1]; };
 const [backup, uid, outDir] = args;
-if (!outDir) { console.log('usage: phone_image.mjs BACKUP_DIR UID_HEX OUTDIR [--label L] [--flash-mb N] [--fake-secret]'); process.exit(2); }
+if (!outDir) { console.log('usage: phone_image.mjs BACKUP_DIR UID_HEX OUTDIR [--label L] [--flash-mb N] [--fake-secret] [--keep G,G]'); process.exit(2); }
 const label = opt('--label', 'CIRCUITPY'), flashMB = +opt('--flash-mb', 16);
 // --as-is PACKAGE.zip: no converting: that package's drive + the backup's files as they are (e.g. to put a test pad
 // back on FIRMWARE_04 with its old files, to test the phone's update from the old firmware)
 const asIs = opt('--as-is', null);
+// --keep keymap,secret,...: the Update tab's ticks (KEEP_GROUPS in plan.html; '' = none ticked). Left out = keep all (a restore).
+const keepArg = opt('--keep', null);
 
 const ctx = vm.createContext({console, TextEncoder, TextDecoder, crypto: globalThis.crypto, atob, btoa, Blob, Response,
     DecompressionStream, Uint8Array, Uint16Array, DataView, ArrayBuffer, Date, Math, JSON, Promise, Set, Map, Object, Array,
-    String, Number, Error, RegExp, parseInt, setTimeout});
+    String, Number, Error, RegExp, parseInt, setTimeout, Link: {on() {}}});   // (secret.html listens on the Link)
 for (const part of ['padlists', 'keynames', 'keymap', 'convert/from_v3', 'convert/from_old', 'secret', 'share_format',
                     'phone/fwimage', 'phone/plan']) {
     const html = fs.readFileSync(path.join(APPDIR, 'parts', part + '.html'), 'utf8');
@@ -45,6 +47,7 @@ ctx.__files = files; ctx.__dirs = dirs; ctx.__uid = uid;
 const pkgFile = fs.readdirSync(FROZEN).filter(n => /^MP1_Ember_update_.*\.zip$/.test(n)).sort().pop();
 ctx.__pkgBytes = new Uint8Array(fs.readFileSync(asIs || path.join(FROZEN, pkgFile)));
 ctx.__asIs = !!asIs;
+ctx.__keep = keepArg === null ? null : keepArg.split(',').filter(Boolean);
 if (args.includes('--fake-secret')) {
     await run(`(async () => {
         const fake = [{name: 'TESTVAULT', keys: [{icon: 'User', text: 'test-user'}, {icon: 'Pass', text: 'not-a-real-one'}], encoder: {icon: 'Vol'}},
@@ -56,7 +59,7 @@ const plan = await run(`(async () => {
     const pkg = await readPackage(__pkgBytes, 'test');
     const plan = __asIs ? {notes: ['as is: ' + pkg.info.fw], kind: 'as is', layers: 0, pages: 0, undrawn: 0,
         files: pkg.drive.map(f => ({path: f.path, data: f.data})).concat(Object.entries(__files).filter(([p]) => !pkg.drive.some(f => f.path.toLowerCase() === p.toLowerCase())).map(([path, data]) => ({path, data})))}
-        : await planEmber(pkg, __files, __dirs, __uid, new Date(2026, 10, 21, 12, 0));
+        : await planEmber(pkg, __files, __dirs, __uid, new Date(2026, 10, 21, 12, 0), __keep && new Set(__keep));
     const img = fatImage(plan.files, ${flashMB}, ${JSON.stringify(label)}, new Date(2026, 10, 21, 12, 0));
     const uf2 = makeUf2(pkg.uf2, img.runs);
     const list = [];

@@ -6,7 +6,8 @@
 //   - an old keymap is converted (from_old.html: layers, HOLD+KEY, QUICK KEYS, the settings Ember has too); the old
 //     files are kept on the pad in old_keymap_<date>/ with a REPORT.txt, as the page's Convert it does
 //   - secret layers (secret.json, or in a version 1 / 2 keymap) become secret pages, encrypted to this pad's chip
-//   - wiring.py becomes wiring.json; stock start-up pictures go (Ember has its own); everything else is kept
+//   - wiring.py becomes wiring.json and always stays; stock start-up pictures go (Ember has its own); the rest is kept
+//     by groups the user ticks (KEEP_GROUPS); files in no group are deleted (a restore keeps everything)
 //   - an Ember pad keeps its files as they are (only the firmware and the page are new)
 // Pictures from web icons come out undrawn ({src}): the pad shows the label until the page on a computer draws them.
 const EMBER_FW_TOP = ['lib', 'toolkit', 'app', 'modules', 'icons', 'backups', 'profiles', 'scenes', 'tests', 'starter_keymap',
@@ -17,14 +18,44 @@ const isFirmwarePath = path => EMBER_FW_TOP.includes(path.split('/')[0].toLowerC
 const OLD_KEYMAP_FILE = /^(keymap\.json|keymap\.js|settings\.json|settings\.js|linkicons\.json|secret\.json|layers\/[^/]+|keys\/[1-8]\.mp1key\.json)$/i;
 const OLD_BAK = /^(keymap|settings|secret|linkicons)\.json\.bak$/i;
 const KIND_NAMES = {v3: 'FIRMWARE_03 / 04', v2: 'an older one-file keymap (version 2)', v1: 'the first keymap kind (version 1)'};
+// What the update keeps: the pad's own files in groups, ticked on the Update tab ([group, words, ticked at first]).
+// The wiring always stays; anything in no group ('other') is deleted (it's in the backup).
+const KEEP_GROUPS = [
+    ['keymap', 'Keymap and layers', true],
+    ['secret', 'Secret pages', true],
+    ['settings', 'Settings', true],
+    ['scenes', 'Light scenes', true],
+    ['pictures', 'Start-up pictures', true],
+    ['backups', 'Backups and old keymaps', false],
+];
+function fileGroup(p) {
+    const lp = p.toLowerCase();
+    if (/^wiring\.(json|py)$/.test(lp)) return 'wiring';
+    if (/\.(bak|part)$/.test(lp) || /^old_keymap_/.test(lp) || lp === 'keymap-old.json') return 'backups';
+    if (/^(keymap\.json|keymap\.js|linkicons\.json)$/.test(lp) || /^(layers|keys)\//.test(lp)) return 'keymap';
+    if (lp === 'secret.json') return 'secret';
+    if (/^(settings\.json|settings\.js|counters\.json)$/.test(lp)) return 'settings';
+    if (/^scenes\/[^/]+\.mp1scene\.json$/.test(lp)) return 'scenes';
+    if (/^boot\/[^/]+\.bmp$/.test(lp)) return 'pictures';
+    return 'other';
+}
+const dirGroup = d => /^(layers|keys)$/i.test(d) ? 'keymap' : /^old_keymap_/i.test(d) ? 'backups' : /^scenes$/i.test(d) ? 'scenes'
+    : /^boot$/i.test(d) ? 'pictures' : 'other';
 
-async function planEmber(pkg, userFiles, userDirs, uid, now = new Date()) {
+// keep: a Set of KEEP_GROUPS names, or null = keep all of the pad's own files (a restore from a backup)
+async function planEmber(pkg, userFiles, userDirs, uid, now = new Date(), keep = null) {
     const notes = [], text = b => new TextDecoder().decode(b), bytes = s => new TextEncoder().encode(s);
-    const mine = {}, gone = new Set();
+    const mine = {}, gone = new Set(), dropped = new Set();
+    const kept = g => !keep || g === 'wiring' || keep.has(g);
     for (const [p, b] of Object.entries(userFiles)) {
-        if (isFirmwarePath(p)) { if (!p.startsWith('.') && !/^system volume/i.test(p)) gone.add(p.split('/')[0]); } else mine[p] = b;
+        const g = fileGroup(p);
+        if (isFirmwarePath(p) && g !== 'scenes') { if (!p.startsWith('.') && !/^system volume/i.test(p)) gone.add(p.split('/')[0]); }
+        else if (!kept(g)) dropped.add(/^layers\//i.test(p) || !p.includes('/') ? p : p.split('/')[0] + '/');
+        else mine[p] = b;
     }
-    let dirs = userDirs.filter(d => !isFirmwarePath(d));
+    let dirs = userDirs.filter(d => (!isFirmwarePath(d) || /^scenes$/i.test(d)) && (!keep || kept(dirGroup(d.split('/')[0]))));
+    const keepBackups = kept('backups'), keepSecret = kept('secret');
+    if (dropped.size) notes.push(`Not kept (they're in the backup): ${[...dropped].sort().join(', ')}.`);
     const find = name => Object.keys(mine).find(p => p.toLowerCase() === name) || null;
     // the stock start-up pictures (Ember has its own built in); your own stay
     for (const p of Object.keys(mine)) {
@@ -41,7 +72,10 @@ async function planEmber(pkg, userFiles, userDirs, uid, now = new Date()) {
     // the keymap
     const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}-${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
     const oldDir = 'old_keymap_' + stamp;
-    const keepOld = paths => { for (const p of paths) { mine[oldDir + '/' + p] = mine[p]; delete mine[p]; } };
+    const keepOld = paths => { for (const p of paths) {
+        if (keepBackups) { mine[oldDir + '/' + p] = mine[p]; delete mine[p]; }
+        else if (!/^secret\.json$/i.test(p)) delete mine[p];       // (no copy kept: secret.json stays to be converted below)
+    } };
     let kind = null, r = null, layers = 0, pages = 0;
     const km = find('keymap.json') || find('keymap.js');
     if (km) {
@@ -57,9 +91,10 @@ async function planEmber(pkg, userFiles, userDirs, uid, now = new Date()) {
         dirs = dirs.filter(d => !/^(layers|keys)$/i.test(d));
         mine['keymap.json'] = bytes(JSON.stringify(r.keymap));
         for (const [f, d] of Object.entries(r.layers)) mine['layers/' + f] = bytes(JSON.stringify(d));
-        if (r.settings) mine['settings.json'] = bytes(JSON.stringify(r.settings));
+        if (r.settings && kept('settings')) mine['settings.json'] = bytes(JSON.stringify(r.settings));
         layers = r.keymap.layers.length;
-        notes.push(`Keymap: converted from ${KIND_NAMES[r.kind] || r.kind}: ${Object.values(r.layers).map(L => L.name).join(', ')} (home ${r.keymap.home}). The old files are kept on the pad in ${oldDir}/.`);
+        notes.push(`Keymap: converted from ${KIND_NAMES[r.kind] || r.kind}: ${Object.values(r.layers).map(L => L.name).join(', ')} (home ${r.keymap.home}).` +
+            (keepBackups ? ` The old files are kept on the pad in ${oldDir}/.` : ' The old files are only in the backup.'));
         report = r.report;
         notes.push(...r.report);
     } else if (r) {
@@ -70,12 +105,12 @@ async function planEmber(pkg, userFiles, userDirs, uid, now = new Date()) {
         mine['layers/main.json'] = bytes(JSON.stringify({ember: 'layer', name: 'MAIN', keys: [null, null, null, null, null, null, null, null],
             encoder: {label: 'Volume', cw: {media: 'VOL_UP'}, ccw: {media: 'VOL_DN'}, accel: true}}));
         layers = 1;
-        notes.push('No keymap on the pad: Ember starts with one empty layer, MAIN.');
+        notes.push((kept('keymap') ? 'No keymap on the pad' : 'Keymap not kept') + ': Ember starts with one empty layer, MAIN.');
     }
     // the secret pages: secret.json (old: converted with this pad's key) and the keymap's own (version 1 / 2)
     const sjOld = mine[oldDir + '/secret.json'] ? oldDir + '/secret.json' : null, sj = sjOld || find('secret.json');
     const list = [];
-    let rewrite = !!(r && r.secrets && r.secrets.length);
+    let rewrite = keepSecret && !!(r && r.secrets && r.secrets.length);
     if (sj && hasPin(text(mine[sj]))) {
         notes.push('Secret pages: locked with a PIN, kept as they are.');
     } else if (sj) {
@@ -91,9 +126,9 @@ async function planEmber(pkg, userFiles, userDirs, uid, now = new Date()) {
             notes.push(`Secret layers: secret.json can't be opened with this pad's chip (made on another pad?): ${sjOld ? 'kept in ' + oldDir + '/' : 'left as it is'}.`);
         }
     }
-    for (const d of (r && r.secrets) || []) if (list.length < MAX_SECRET) list.push(d);
+    for (const d of (keepSecret && r && r.secrets) || []) if (list.length < MAX_SECRET) list.push(d);
     if (rewrite && list.length) {
-        if (!sjOld && sj) { mine[oldDir + '/secret.json'] = mine[sj]; }
+        if (!sjOld && sj && keepBackups) { mine[oldDir + '/secret.json'] = mine[sj]; }
         mine['secret.json'] = bytes(await secretText(list, secretKeyFromUid(uid)));
         notes.push(`Secret pages: ${list.length} (${list.map((L, i) => 'page ' + (i + 1) + ' ' + L.name).join(', ')}), kept encrypted to this pad.`);
     }

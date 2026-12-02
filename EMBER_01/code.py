@@ -36,7 +36,18 @@ wiring = pins.load()
 errors += wiring.errors
 displayio.release_displays()
 i2c = busio.I2C(wiring.I2C_SCL, wiring.I2C_SDA, frequency=wiring.I2C_FREQUENCY)
-display = SSD1306(I2CDisplayBus(i2c, device_address=wiring.OLED_ADDRESS), width=128, height=64)
+# While the pad starts, the screen shows the version, not CircuitPython's console text (that only with settings.json
+# "console": true, for testing). Without auto-refresh the console text never reaches the screen.
+console_text = cfg.get("console") is True
+display = SSD1306(I2CDisplayBus(i2c, device_address=wiring.OLED_ADDRESS), width=128, height=64, auto_refresh=console_text)
+screen = None
+if not console_text:
+    display.sleep()                     # (dark until the version is drawn, not showing what's left in its memory)
+    from ember import VER
+    screen = Screen(display)
+    screen.show_list("MP1 EMBER", ["Version " + VER, "Starting..."])
+    screen.refresh()
+    display.wake()
 
 hid = [Hid(d) for d in usb_hid.devices]     # (Ember starts without waiting for the computer: actions.Hid)
 kbd = Keyboard(hid)
@@ -69,7 +80,7 @@ forget("settings")
 gc.collect()
 
 import usb_cdc
-app = App(km, cfg, Screen(display), actions, keys, encoder, button, display, errors, lights, sound, hw, usb_cdc.data)
+app = App(km, cfg, screen or Screen(display), actions, keys, encoder, button, display, errors, lights, sound, hw, usb_cdc.data)
 try:
     app.run()
 except Exception as e:                  # a crash: let go of every key, keep the details, show them, restart
@@ -100,3 +111,8 @@ except Exception as e:                  # a crash: let go of every key, keep the
     time.sleep(10)
     import supervisor
     supervisor.reload()
+finally:
+    # When this file ends (a restart), CircuitPython puts its console text on a screen that's still set up: let go
+    # of it first, so the screen keeps Ember's last picture (the console text only with "console": true, for testing)
+    if not console_text:
+        displayio.release_displays()

@@ -110,7 +110,10 @@ def show_startup_image(pins):
             address = int(address, 16)
         i2c = busio.I2C(board_pin(pins.get("i2c_scl"), "GP15"), board_pin(pins.get("i2c_sda"), "GP14"),
                         frequency=int(pins.get("i2c_frequency", 400000)))
-        display = SSD1306(I2CDisplayBus(i2c, device_address=address), width=128, height=64)
+        # (no auto-refresh: CircuitPython's console text would show until the picture is set; and the screen stays
+        # dark until the picture is drawn, not showing what's left in its memory: random dots after a power-up)
+        display = SSD1306(I2CDisplayBus(i2c, device_address=address), width=128, height=64, auto_refresh=False)
+        display.sleep()
         group = displayio.Group()
         try:
             image = displayio.OnDiskBitmap(STARTUP_IMAGE)
@@ -121,6 +124,8 @@ def show_startup_image(pins):
             bitmap, palette = built_in_image(STARTUP_FALLBACK)
             group.append(displayio.TileGrid(bitmap, pixel_shader=palette))
         display.root_group = group
+        display.refresh()
+        display.wake()
         return display
     except Exception as e:          # no screen, other pins, missing image: carry on without it
         print("Start-up image not shown:", e)
@@ -172,14 +177,14 @@ pressed = pressed or (asked and not console_asked)
 #   - the Update tab asked for it (this start only),
 #   - or settings.json has "console": true (a hidden override, for pads used to work on the firmware).
 # Safe mode doesn't run this file, so the console is always there in safe mode.
-console = pressed or console_asked
-if not console:
-    try:
-        import json
-        with open("/settings.json") as f:
-            console = json.load(f).get("console") is True
-    except Exception:
-        pass
+testing = False
+try:
+    import json
+    with open("/settings.json") as f:
+        testing = json.load(f).get("console") is True
+except Exception:
+    pass
+console = pressed or console_asked or testing
 try:
     import usb_cdc
     usb_cdc.enable(console=console, data=True)
@@ -191,3 +196,13 @@ if pressed:
 else:
     print("MP1 drive hidden (hold the encoder button at power-up to show it).")
     storage.disable_usb_drive()
+
+# When this file ends, CircuitPython puts its console text on a screen that's still set up. Letting go of the
+# screen first keeps the start-up picture on it until code.py takes over (the console text only with
+# settings.json "console": true, for testing).
+if display is not None and not testing:
+    try:
+        import displayio
+        displayio.release_displays()
+    except Exception:
+        pass

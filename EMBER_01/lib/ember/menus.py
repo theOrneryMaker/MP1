@@ -5,7 +5,7 @@
 # settings flip with one click. Changes apply at once and are saved when the menu closes.
 # The last row, BACK, returns to TOOLS. Holding the encoder closes the menu.
 
-from ember import gestures
+from ember import gestures, VER
 from ember.settings import SETTINGS, SOUND_PARTS
 
 GROUPS = (
@@ -76,7 +76,7 @@ class Menu:
             rows = [(t, state(t)) for t in TOP]
             return "TOOLS", rows, self.sel, ""
         if self.where == "settings":
-            return "SETTINGS", [g[0] for g in self.groups] + ["Back"], self.sel, ""
+            return "SETTINGS", [g[0] for g in self.groups] + ["Back"], self.sel, VER     # (the release, on the title line)
         title, names = self.groups[self.where]
         rows = []
         for i, n in enumerate(names):
